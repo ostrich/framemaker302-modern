@@ -1,14 +1,19 @@
-# FrameMaker 3.0.2 demo
+# FrameMaker 3.0.2
 
-Verified on 2026-12-10. The KDE Xwayland session at 24-bit depth reached the Open File dialog. The full tutorial route was verified on authenticated Xvfb 21.1.26 at 1280×1024, 8-bit depth, display :196, with no window manager or scaling.
-## Desktop terminal → Open File
+Verified on 2026-12-10. The KDE Xwayland session at 24-bit depth reached the Maker button bar. The tutorial and document-saving routes were verified on authenticated Xvfb 21.1.26 at 1280×1024 and 8-bit depth, with no window manager or scaling.
 
-From an X11 or Xwayland desktop terminal, run `./run-framemaker.sh`. Verify that the FrameMaker button bar and the **FrameMaker – Open File** dialog appear. The filename defaults to `Demo.doc`.
+## Desktop terminal → Open
 
-## Open File → Tutorial
+From an X11 or Xwayland desktop terminal, run `./run-framemaker.sh`. Verify that the FrameMaker button bar appears. Click **OPEN** to bring up the **FrameMaker - Open** file chooser.
 
-Click **OK** with `Demo.doc` in the field. A document window titled with the path to `Demo.doc` appears. The rendered first page reads **Welcome to FrameMaker** and the status bar shows **1 of 21**.
+## Open → Tutorial
+
+Enter `Demo.doc` and click **OK**. A document window titled with the path to `Demo.doc` appears. The rendered first page reads **Welcome to FrameMaker** and the status bar shows **1 of 21**.
 
 ## Tutorial → Next Page
 
-Click the down-arrow button beside the zoom controls along the bottom of the document. The page heading changes to **Some FrameMaker features**, and the status bar shows **2 of 21**. Use the visible controls and current window geometry for any other display configuration. If startup ends before the dialog appears, rerun from the same desktop terminal with `./run-framemaker.sh --trace`.
+Click the down-arrow button beside the zoom controls along the bottom of the document. The page heading changes to **Some FrameMaker features** and the status bar shows **2 of 21**. Use the visible controls and current window geometry for any other display configuration. If startup ends before the button bar appears, rerun from the same desktop terminal with `./run-framemaker.sh --trace`.
+
+## Open → Save a writable document
+
+Enter the path of a writable document under `/home/`, which maps to `state/home/` on the host. From the document window use **File → Save**. A change to a writable copy of the tutorial persisted after reopening the saved document in a new process.

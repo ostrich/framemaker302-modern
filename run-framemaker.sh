@@ -1,26 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-root=$PWD
 
 fail() {
   printf '%s\n' "$*" >&2
   exit 1
 }
 
-if [[ ${1:-} == --help ]]; then
-  printf 'Usage: %s [--trace]\n' "${0##*/}"
-  exit 0
-fi
 trace=()
-if [[ ${1:-} == --trace ]]; then
-  trace=(-t '~0')
+while (( $# )); do
+  case $1 in
+    --help)
+      printf 'Usage: %s [--trace]\n' "${0##*/}"
+      exit 0
+      ;;
+    --trace) trace=(-t '~0') ;;
+    *) fail 'Use --help for usage. Open documents from the FrameMaker dialog.' ;;
+  esac
   shift
-fi
-[[ $# == 0 ]] || fail 'Use --help for usage. Open documents from the FrameMaker dialog.'
+done
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+root=$PWD
+license=$root/state/framepasswd
 
 [[ -x compat/bin/ibcs-us && -x app/usr/frame/bin/bin.iABI/maker3X.exe ]] ||
   fail 'Run ./setup.sh first.'
+[[ -f $license && -r $license && -s $license ]] ||
+  fail 'Run ./setup.sh to stage state/framepasswd.'
 for tool in bwrap xauth; do
   command -v "$tool" >/dev/null || fail "Missing required command: $tool"
 done
@@ -56,8 +62,9 @@ bwrap --unshare-user --uid 0 --gid 0 --unshare-net --unshare-pid --die-with-pare
   --ro-bind "$root/app/usr/frame" /usr/frame \
   --ro-bind "$root/compat/bin/ibcs-us" /ibcs \
   --bind "$root/state/home" /home \
+  --ro-bind "$license" /home/.fminit2.0/framepasswd \
   --chdir /usr/frame/.fminit2.0/docs --clearenv \
   --setenv HOME /home --setenv FMHOME /usr/frame --setenv FMARCH iABI \
   --setenv DISPLAY :0 --setenv XLOCAL NAMED --setenv XAUTHORITY /xauth \
   --setenv LD_LIBRARY_PATH /usr/X4/lib:/usr/lib -- \
-  /ibcs "${trace[@]}" --exec=/usr/frame/bin/bin.iABI/maker3X.exe demomaker
+  /ibcs "${trace[@]}" --exec=/usr/frame/bin/bin.iABI/maker3X.exe maker

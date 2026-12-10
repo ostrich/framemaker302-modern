@@ -65,6 +65,13 @@ verify "$ibcs_sha" "$ibcs"
 
 mkdir -p "$stage/app" "$stage/compat/usr/lib" "$stage/compat/usr/X4/lib"
 bsdtar -xf "$frame" --no-same-owner --no-same-permissions --exclude '*/framepasswd' -C "$stage/app"
+if [[ ! -s state/framepasswd ]]; then
+  (
+    umask 077
+    bsdtar -xOf "$frame" usr/frame/.fminit2.0.ps/framepasswd >"$stage/framepasswd"
+  )
+  [[ -s $stage/framepasswd ]] || fail 'The archive did not supply a nonempty framepasswd.'
+fi
 bsdtar -xOf "$dell" dellunix22-lemu/dellunix.qcow2 >"$stage/dellunix.qcow2"
 qemu-img convert -f qcow2 -O raw "$stage/dellunix.qcow2" "$stage/dellunix.raw"
 
@@ -98,4 +105,7 @@ for dir in app compat; do
   fi
   mv -- "$stage/$dir" "$dir"
 done
+if [[ -f $stage/framepasswd ]]; then
+  mv -- "$stage/framepasswd" state/framepasswd
+fi
 printf '\nReady. Run ./run-framemaker.sh from your desktop terminal.\n'
