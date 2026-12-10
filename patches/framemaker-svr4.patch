@@ -1,0 +1,212 @@
+--- a/binfmt-elf/binfmt_elf.c
++++ b/binfmt-elf/binfmt_elf.c
+@@ -40,6 +40,8 @@
+ #include <ibcs-us/linux26-compat/linux/string.h>
+ #include <ibcs-us/linux26-compat/linux/utsname.h>
+ 
++unsigned long ibcs_svr4_auxv[7];
++
+ static int load_elf_binary(struct linux_binprm *bprm, struct pt_regs *regs);
+ static int load_elf_library(struct file *);
+ static unsigned long elf_map(struct file *, unsigned long, struct elf_phdr *,
+@@ -82,16 +84,7 @@
+ 
+ static int set_brk(unsigned long start, unsigned long end)
+ {
+-	start = ELF_PAGEALIGN(start);
+ 	end = ELF_PAGEALIGN(end);
+-	if (end > start) {
+-		unsigned long addr;
+-		down_write(&current->mm->mmap_sem);
+-		addr = do_brk(start, end - start);
+-		up_write(&current->mm->mmap_sem);
+-		if (BAD_ADDR(addr))
+-			return addr;
+-	}
+ 	current->mm->start_brk = current->mm->brk = end;
+ 	return 0;
+ }
+@@ -229,7 +222,7 @@
+ {
+ 	struct elf_phdr *elf_phdata;
+ 	struct elf_phdr *eppnt;
+-	unsigned long load_addr = 0;
++	unsigned long load_addr = 0x40000000;
+ 	int load_addr_set = 0;
+ 	unsigned long last_bss = 0, elf_bss = 0;
+ 	unsigned long error = ~0UL;
+@@ -281,7 +274,7 @@
+ 	eppnt = elf_phdata;
+ 	for (i = 0; i < interp_elf_ex->e_phnum; i++, eppnt++) {
+ 		if (eppnt->p_type == PT_LOAD) {
+-			int elf_type = MAP_PRIVATE | MAP_DENYWRITE;
++			int elf_type = MAP_PRIVATE;
+ 			int elf_prot = 0;
+ 			unsigned long vaddr = 0;
+ 			unsigned long k, map_addr;
+@@ -357,15 +350,6 @@
+ 			goto out_close;
+ 		}
+ 
+-		/* What we have mapped so far */
+-		elf_bss = ELF_PAGESTART(elf_bss + ELF_MIN_ALIGN - 1);
+-
+-		/* Map the last of the bss segment */
+-		down_write(&current->mm->mmap_sem);
+-		error = do_brk(elf_bss, last_bss - elf_bss);
+-		up_write(&current->mm->mmap_sem);
+-		if (BAD_ADDR(error))
+-			goto out_close;
+ 	}
+ 
+ 	error = load_addr;
+@@ -672,17 +656,35 @@
+ 	}
+ 
+ 	if (elf_interpreter) {
+-		unsigned long interp_map_addr;
++		unsigned long interp_map_addr = 0;
++		unsigned long high_mmap_addr = current->mm->ibcs_high_mmap_addr;
++		unsigned long high_mmap_len = current->mm->ibcs_high_mmap_len;
++		unsigned long bss_mmap_addr = current->mm->ibcs_bss_mmap_addr;
++		unsigned long bss_mmap_len = current->mm->ibcs_bss_mmap_len;
+ 
+ 		elf_entry = load_elf_interp(&loc->interp_elf_ex,
+ 					    interpreter,
+ 					    &interp_map_addr,
+ 					    load_bias);
++		current->mm->ibcs_high_mmap_addr = high_mmap_addr;
++		current->mm->ibcs_high_mmap_len = high_mmap_len;
++		current->mm->ibcs_bss_mmap_addr = bss_mmap_addr;
++		current->mm->ibcs_bss_mmap_len = bss_mmap_len;
+ 		if (!IS_ERR((void *)elf_entry)) {
+ 			/*
+ 			 * load_elf_interp() returns relocation
+ 			 * adjustment
+ 			 */
++			ibcs_svr4_auxv[0] = ELF_PAGESTART(loc->elf_ex.e_entry) + loc->elf_ex.e_phoff;
++			for (int j = 0; j < loc->elf_ex.e_phnum; j++)
++				if (elf_phdata[j].p_type == PT_PHDR)
++					ibcs_svr4_auxv[0] = elf_phdata[j].p_vaddr + load_bias;
++			ibcs_svr4_auxv[1] = loc->elf_ex.e_phentsize;
++			ibcs_svr4_auxv[2] = loc->elf_ex.e_phnum;
++			ibcs_svr4_auxv[3] = PAGE_SIZE;
++			ibcs_svr4_auxv[4] = elf_entry;
++			ibcs_svr4_auxv[5] = loc->elf_ex.e_flags;
++			ibcs_svr4_auxv[6] = loc->elf_ex.e_entry + load_bias;
+ 			elf_entry += loc->interp_elf_ex.e_entry;
+ 		}
+ 		if (BAD_ADDR(elf_entry)) {
+--- a/ibcs/main.c
++++ b/ibcs/main.c
+@@ -734,6 +734,19 @@
+      * point gets the stack it would have got if run natively.   See _start()
+      * below for the format.
+      */
++    extern unsigned long ibcs_svr4_auxv[7];
++    if (ibcs_svr4_auxv[0]) {
++        const char* const* env_end = envp;
++        while (*env_end)
++            ++env_end;
++        unsigned long* aux = (unsigned long*)(env_end + 1);
++        for (unsigned long i = 0; i < 7; ++i) {
++            aux[2*i] = i + 3;
++            aux[2*i + 1] = ibcs_svr4_auxv[i];
++        }
++        aux[14] = 0;
++        aux[15] = 0;
++    }
+     argc -= cmdline_options.ibcs_argv - argv;
+     /*
+      * Linux's entry convention puts argc on top of the stack and leaves
+--- a/ibcs/linux26-compat.c
++++ b/ibcs/linux26-compat.c
+@@ -912,7 +912,7 @@
+ 	    mremap, (void*)mm->ibcs_brk_mmap_addr,
+ 	    mm->ibcs_brk_mmap_max - mm->ibcs_brk_mmap_addr,
+ 	    new_brk_end - mm->ibcs_brk_mmap_addr, 0);
+-	if (IBCS_IS_ERR(addr)) {
++	if (IBCS_IS_ERR(new_addr)) {
+ 	    return new_addr;
+ 	}
+ 	mm->ibcs_brk_mmap_max = new_brk_end;
+--- a/ibcs/sysent.c
++++ b/ibcs/sysent.c
+@@ -440,7 +440,7 @@
+     size_t		ip = uc->uc_mcontext.gregs[REG_EIP];
+     const size_t	call_instr_len = 5;
+ 
+-    if (*(unsigned char*)ip == 0x9a && *(unsigned*)(ip + 1) == 0) { /* lcall ? */
++    if (siginfo->si_code == SI_KERNEL && *(unsigned char*)ip == 0x9a && *(unsigned*)(ip + 1) == 0) { /* lcall ? */
+ 	const short	lcall_gate = *(short*)(ip + 5);
+ 	if (lcall_gate == 7 || lcall_gate == 27) {
+ 	    /*
+--- a/per-svr4/mmap.c
++++ b/per-svr4/mmap.c
+@@ -52,12 +52,15 @@
+ 		file = fget(fd);
+ 		if (!file)
+ 			goto Ebadfd;
+-
++	} else {
+ 		flags &= ~SVR4_MAP_ANONYMOUS;
+ 		flags |= MAP_ANONYMOUS;
+ 	}
+ 
+ 	down_write(&current->mm->mmap_sem);
++	/* The call-gate translator rewrites executable instructions. */
++	if (prot & PROT_EXEC)
++		prot |= PROT_READ | PROT_WRITE;
+ 	mapaddr = do_mmap(file, addr, len, prot, flags | MAP_32BIT, off);
+ 	up_write(&current->mm->mmap_sem);
+ 
+--- a/per-svr4/open.c
++++ b/per-svr4/open.c
+@@ -184,35 +184,14 @@
+ 	err=SYS(open,fname, map_flags(flag, fl_svr4_to_linux), mode);return err;
+ #else
+ 	u_long args[3];
+-	struct file *file;
+ 	mm_segment_t old_fs;
+ 	const char *p;
+ 	struct sockaddr_un addr;
+ 
+-	fd = SYS(open,fname, map_flags(flag, fl_svr4_to_linux), mode);
+-	if (fd < 0)
+-		return fd;
+-
+-	/* Sometimes a program may open a pathname which it expects
+-	 * to be a named pipe (or STREAMS named pipe) when the
+-	 * Linux domain equivalent is a Unix domain socket. (e.g.
+-	 * UnixWare uses a STREAMS named pipe /dev/X/Nserver.0 for
+-	 * X :0 but Linux uses a Unix domain socket /tmp/.X11-unix/X0)
+-	 * It isn't enough just to make the symlink because you cannot
+-	 * open() a socket and read/write it. If we spot the error we can
+-	 * switch to socket(), connect() and things will likely work
+-	 * as expected however.
+-	 */
+-	file = fget(fd);
+-	if (!file)
+-		return fd; /* Huh?!? */
+-	if (!S_ISSOCK(file->f_dentry->d_inode->i_mode)) {
+-		fput(file);
+-		return fd;
+-	}
+-	fput(file);
++	/* The Dell X11R4 client opens its named STREAMS endpoint. */
++	if (strcmp(fname, "/dev/X/Nserver.0") != 0)
++		return SYS(open, fname, map_flags(flag, fl_svr4_to_linux), mode);
+ 
+-	SYS(close,fd);
+ 	args[0] = AF_UNIX;
+ 	args[1] = SOCK_STREAM;
+ 	args[2] = 0;
+@@ -227,7 +206,7 @@
+ 	if (fd < 0)
+ 		return fd;
+ 
+-	p = getname(fname);
++	p = getname("/tmp/.X11-unix/X0");
+ 	if (IS_ERR(p)) {
+ 		SYS(close,fd);
+ 		return PTR_ERR(p);
