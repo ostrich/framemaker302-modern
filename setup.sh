@@ -26,7 +26,9 @@ trap cleanup EXIT
 
 mirror=https://files.42718.net/mirror/tenox
 frame_sha=32e08b82d266f22d7a3790e0eaef25475b95a2b70f51860433d155a2689bd7c0
-dell_sha=28de92bc50ce9bf4d6c0e3f24233768833da1a81a1a77982c483fc5e932f4df8
+dell_sha=d430159bbbbc00e14d98cf7ff793aae06fb4031cb0cd51e61044cba19783b607
+# Accept the older archive for existing caches and offline installs.
+dell_previous_sha=28de92bc50ce9bf4d6c0e3f24233768833da1a81a1a77982c483fc5e932f4df8
 ibcs_revision=d425d6b84fa03be84455947e6c848ed5d76ae953
 ibcs_sha=4e018fabe42643cfd6e5c170c510ea0d23a142d35b479a70bce46afd1bb53d16
 
@@ -37,7 +39,7 @@ resolve_media FRAMEMAKER_ARCHIVE frame30-iabi-installed.tar.gz \
 frame=$media_path
 resolve_media DELL_ARCHIVE dellunix22-lemu.tar.lz \
     "$mirror/os/dellunix/virt/dellunix22-lemu.tar.lz" \
-    "$root/downloads/dellunix22-lemu.tar.lz" "$dell_sha"
+    "$root/downloads/dellunix22-lemu.tar.lz" "$dell_sha" "$dell_previous_sha"
 dell=$media_path
 
 setup_step "Resolving the iBCS-US source"

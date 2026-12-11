@@ -34,11 +34,12 @@ verify_sha256() {
 }
 
 fetch_verified() {
-    local url=$1 destination=$2 checksum=$3
+    local url=$1 destination=$2
+    shift 2
     local download=$stage/download code
     local progress=(--silent --show-error)
 
-    if [[ -f "$destination" ]] && matches_sha256 "$destination" "$checksum" 2>/dev/null; then
+    if [[ -f "$destination" ]] && matches_sha256 "$destination" "$@" 2>/dev/null; then
         status "Using cached ${destination##*/}"
         return 0
     fi
@@ -56,7 +57,7 @@ fetch_verified() {
         error "Could not download $url."
         return "$code"
     }
-    if ! matches_sha256 "$download" "$checksum"; then
+    if ! matches_sha256 "$download" "$@"; then
         error "SHA-256 verification failed for ${destination##*/} from $url."
         return 1
     fi
@@ -92,14 +93,15 @@ local_media() {
 }
 
 resolve_media() {
-    local variable=$1 filename=$2 url=$3 destination=$4 checksum=$5
+    local variable=$1 filename=$2 url=$3 destination=$4
+    shift 4
     local result
     if local_media "$variable" "$filename"; then
-        verify_sha256 "$media_path" "$checksum"
+        verify_sha256 "$media_path" "$@"
     else
         result=$?
         (( result == 1 )) || return "$result"
-        fetch_verified "$url" "$destination" "$checksum" || return
+        fetch_verified "$url" "$destination" "$@" || return
         media_path=$destination
     fi
 }
