@@ -2,6 +2,8 @@
 
 Verified on 2026-12-10. The KDE Xwayland session at 24-bit depth reached the Maker button bar. The tutorial and document-saving routes were verified on authenticated Xvfb 21.1.26 at 1280×1024 and 8-bit depth, with no window manager or scaling.
 
+On 2026-12-11, setup and the tutorial-open route also passed from a checkout path containing spaces, using authenticated Xvfb at 1280×1024 and 8-bit depth with no window manager or scaling. The launcher accepted an Xauthority path relative to the caller’s directory.
+
 ## Desktop terminal → Open
 
 From an X11 or Xwayland desktop terminal, run `./run-framemaker.sh`. Verify that the FrameMaker button bar appears. Click **OPEN** to bring up the **FrameMaker - Open** file chooser.
