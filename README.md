@@ -26,7 +26,7 @@ DELL_ARCHIVE=/path/to/dellunix22-lemu.tar.lz ./setup.sh
 
 - x86-64 Linux with 32-bit execution and unprivileged user namespaces enabled.
 - For launch, a local X11 or Xwayland session, `bwrap` (bubblewrap), `xauth`, and `flock`.
-- For setup, Bash, `bsdtar`, `qemu-img`, Sleuth Kit (`icat`), `flock`, `unshare`, `patch`, GNU Make, and GCC with 32-bit code generation and binutils. The iBCS-US build is freestanding and uses the host’s Linux C headers. Install `curl` for automatic downloads.
+- For setup, Bash, `bsdtar`, `flock`, `unshare`, `patch`, GNU Make, and GCC with 32-bit code generation and binutils. The iBCS-US build is freestanding and uses the host’s Linux C headers. Install `curl` for automatic downloads.
 
 ## Using FrameMaker
 
@@ -38,7 +38,9 @@ Add `--trace` for translated syscall logging.
 
 ## How it works
 
-Setup uses `qemu-img` to convert the pinned Dell UNIX disk image and `icat` to extract three runtime libraries from it. It builds iBCS-US with the patch in `patches/framemaker-svr4.patch`. iBCS-US translates the Intel SVR4 executable's system calls and adapts Dell's memory mappings, ELF interpreter, and X11 STREAMS transport.
+Setup only needs three libraries from the pinned Dell UNIX image. It builds a [small extractor](tools/extract-dell-library.c) with the GCC already required for iBCS-US, so users can skip installing `qemu-img` and Sleuth Kit (`icat`). The extractor reads UFS directly inside the QCOW2 image, skipping the intermediate raw disk image. Setup verifies each library's SHA-256 hash.
+
+Setup builds iBCS-US with the patch in `patches/framemaker-svr4.patch`. iBCS-US translates the Intel SVR4 executable's system calls and adapts Dell's memory mappings, ELF interpreter, and X11 STREAMS transport.
 
 The iBCS-US build directory under `/tmp` and the launcher's temporary Xauthority file are removed on exit.
 

@@ -10,7 +10,7 @@ source "$root/scripts/setup-common.sh"
 cd -- "$root"
 begin_setup
 [[ $(uname -s)/$(uname -m) == Linux/x86_64 ]] || die "Setup requires x86-64 Linux."
-require_commands bsdtar qemu-img icat sha256sum gcc make patch flock unshare strip tar
+require_commands bsdtar sha256sum gcc make patch flock unshare strip tar
 
 lock_runtime "$root/.setup.lock"
 mkdir -p downloads state/home
@@ -55,14 +55,12 @@ if [[ ! -s state/framepasswd ]]; then
     [[ -s $stage/framepasswd ]] || die 'The archive did not supply a nonempty framepasswd.'
 fi
 setup_step "Extracting the Dell UNIX runtime libraries"
+gcc -std=c99 -O2 -Wall -Wextra -o "$stage/extract-dell-library" tools/extract-dell-library.c
 bsdtar -xOf "$dell" dellunix22-lemu/dellunix.qcow2 >"$stage/dellunix.qcow2"
-qemu-img convert -f qcow2 -O raw "$stage/dellunix.qcow2" "$stage/dellunix.raw"
 
 extract_library() {
     local inode=$1 path=$2 checksum=$3
-    # The pinned image has its root UFS slice at sector 114282.
-    # icat reads these inodes without mounting the old filesystem.
-    icat -f ufs1 -o 114282 "$stage/dellunix.raw" "$inode" >"$stage/compat/usr/$path"
+    "$stage/extract-dell-library" "$stage/dellunix.qcow2" "$inode" >"$stage/compat/usr/$path"
     verify_sha256 "$stage/compat/usr/$path" "$checksum"
 }
 
